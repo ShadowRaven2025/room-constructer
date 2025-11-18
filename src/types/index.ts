@@ -1,0 +1,86 @@
+// Базовые типы для сетки
+export interface GridCell {
+  x: number
+  y: number
+  type: 'empty' | 'wall' | 'floor' | 'carpet'
+  material?: string
+  floorType?: 'wood' | 'tile' | 'laminate' | 'carpet'
+}
+
+// Типы объектов
+export interface ObjectItem {
+  id: string
+  name: string
+  category: 'furniture' | 'appliance' | 'decor'
+  width: number
+  height: number
+  icon: string
+  model?: string // для 3D модели
+}
+
+// Размещенный объект
+export interface PlacedObject {
+  id: string
+  objectId: string
+  x: number
+  y: number
+  rotation: 0 | 90 | 180 | 270
+  // Extended fields for furniture system
+  size?: 'small' | 'medium' | 'large'
+  customColors?: {
+    base?: string
+    accent?: string
+  }
+}
+
+// Материалы
+export interface Material {
+  id: string
+  name: string
+  category: 'wall' | 'floor' | 'ceiling'
+  texture: string
+  color: string
+}
+
+// Настройки материалов
+export interface MaterialSettings {
+  walls: string
+  floor: string
+  ceiling: string
+}
+
+// Настройки камеры
+export interface CameraSettings {
+  view: '2d' | '3d'
+  zoom: number
+  rotation: number
+}
+
+// Данные комнаты
+export interface RoomData {
+  grid: GridCell[][]
+  objects: PlacedObject[]
+  materials: MaterialSettings
+  camera: CameraSettings
+}
+
+// Проект
+export interface Project {
+  id: string
+  name: string
+  description?: string
+  userId: string
+  roomData: RoomData
+  isPublic: boolean
+  shareToken?: string
+  createdAt: string
+  updatedAt: string
+}
+
+// Пользователь
+export interface User {
+  id: string
+  email: string
+  name?: string
+  createdAt: string
+}
