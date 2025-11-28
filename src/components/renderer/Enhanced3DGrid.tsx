@@ -7,8 +7,9 @@
 import { useRoomStore } from "@/store/room-store"
 import { furnitureItems } from "@/data/furniture-items"
 import { wallItems } from "@/data/wall-items"
+import { WallItemRenderer } from "@/components/wall/WallItemRenderer"
 import { useState } from "react"
-import { Sun, Moon } from "lucide-react"
+import { Sun, Moon, RotateCcw, RotateCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 const FLOOR_TYPES = [
@@ -24,6 +25,9 @@ export function Enhanced3DGrid() {
   const { roomData } = useRoomStore()
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('day')
   const [showFrontWalls, setShowFrontWalls] = useState(false)
+  const [rotation, setRotation] = useState(0) // Угол поворота в градусах (0, 90, 180, 270)
+  const [isDragging, setIsDragging] = useState(false)
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 })
   
   // Изометрические константы
   const TILE_WIDTH = 40
@@ -40,12 +44,82 @@ export function Enhanced3DGrid() {
   const offsetX = canvasWidth / 2
   const offsetY = 150
 
-  // Конвертация координат в изометрические
-  const toIso = (x: number, y: number, z: number = 0) => {
-    return {
-      x: (x - y) * (TILE_WIDTH / 2) + offsetX,
-      y: (x + y) * (TILE_HEIGHT / 2) - z + offsetY
+  // Поворот координат на основе угла rotation
+  const rotateCoords = (x: number, y: number) => {
+    const centerX = 10
+    const centerY = 10
+    
+    // Смещаем к центру
+    const dx = x - centerX
+    const dy = y - centerY
+    
+    // Поворачиваем
+    let newX = dx
+    let newY = dy
+    
+    switch (rotation) {
+      case 90:
+        newX = -dy
+        newY = dx
+        break
+      case 180:
+        newX = -dx
+        newY = -dy
+        break
+      case 270:
+        newX = dy
+        newY = -dx
+        break
     }
+    
+    // Возвращаем обратно
+    return {
+      x: newX + centerX,
+      y: newY + centerY
+    }
+  }
+
+  // Конвертация координат в изометрические с учетом поворота
+  const toIso = (x: number, y: number, z: number = 0) => {
+    const rotated = rotateCoords(x, y)
+    return {
+      x: (rotated.x - rotated.y) * (TILE_WIDTH / 2) + offsetX,
+      y: (rotated.x + rotated.y) * (TILE_HEIGHT / 2) - z + offsetY
+    }
+  }
+
+  // Обработчики вращения
+  const handleRotateLeft = () => {
+    setRotation((prev) => (prev - 90 + 360) % 360)
+  }
+
+  const handleRotateRight = () => {
+    setRotation((prev) => (prev + 90) % 360)
+  }
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    setIsDragging(true)
+    setDragStart({ x: e.clientX, y: e.clientY })
+  }
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging) return
+    
+    const deltaX = e.clientX - dragStart.x
+    
+    // Поворот на 90 градусов при перетаскивании на 100px
+    if (Math.abs(deltaX) > 100) {
+      if (deltaX > 0) {
+        handleRotateRight()
+      } else {
+        handleRotateLeft()
+      }
+      setDragStart({ x: e.clientX, y: e.clientY })
+    }
+  }
+
+  const handleMouseUp = () => {
+    setIsDragging(false)
   }
 
   // Определить границы комнаты для выявления передних стен
@@ -54,8 +128,8 @@ export function Enhanced3DGrid() {
     
     for (let cy = 0; cy < 20; cy++) {
       for (let cx = 0; cx < 20; cx++) {
-        const wallCell = roomData.wallGrid[cy][cx]
-        if (wallCell.hasWall) {
+        const cell = roomData.grid[cy][cx]
+        if (cell.type === 'wall') {
           if (cx < minX) minX = cx
           if (cx > maxX) maxX = cx
           if (cy < minY) minY = cy
@@ -72,6 +146,18 @@ export function Enhanced3DGrid() {
     const bounds = getRoomBounds()
     // Передние стены - это нижняя и правая границы комнаты
     return y === bounds.maxY || x === bounds.maxX
+  }
+
+  // Определить на какой стене находится элемент
+  const getWallSide = (x: number, y: number): 'top' | 'right' | 'bottom' | 'left' | null => {
+    const bounds = getRoomBounds()
+    
+    if (y === bounds.minY) return 'top'
+    if (y === bounds.maxY) return 'bottom'
+    if (x === bounds.minX) return 'left'
+    if (x === bounds.maxX) return 'right'
+    
+    return null
   }
 
   // Цветовые схемы для дня и ночи
@@ -151,7 +237,57 @@ export function Enhanced3DGrid() {
     return null
   }
 
-  // Рисовать красивую модель мебели с улучшенными деталями
+  // Создать текстуру дерева
+  const createWoodTexture = (id: string, baseColor: string) => {
+    const darkerColor = getLightingColor(baseColor, 'left')
+    return (
+      <pattern id={id} x="0" y="0" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(0)">
+        <rect width="8" height="8" fill={baseColor} />
+        {/* Древесные волокна */}
+        <path d="M 0 2 Q 4 1.5 8 2" stroke={darkerColor} strokeWidth="0.3" fill="none" opacity="0.4" />
+        <path d="M 0 4 Q 4 3.5 8 4" stroke={darkerColor} strokeWidth="0.3" fill="none" opacity="0.3" />
+        <path d="M 0 6 Q 4 5.5 8 6" stroke={darkerColor} strokeWidth="0.3" fill="none" opacity="0.4" />
+        {/* Вертикальные линии досок */}
+        <line x1="2" y1="0" x2="2" y2="8" stroke={darkerColor} strokeWidth="0.2" opacity="0.25" />
+        <line x1="6" y1="0" x2="6" y2="8" stroke={darkerColor} strokeWidth="0.2" opacity="0.25" />
+        {/* Сучки */}
+        <circle cx="4" cy="4" r="0.4" fill={darkerColor} opacity="0.2" />
+      </pattern>
+    )
+  }
+
+  // Создать текстуру ткани
+  const createFabricTexture = (id: string, baseColor: string) => {
+    const lighterColor = getLightingColor(baseColor, 'top')
+    const darkerColor = getLightingColor(baseColor, 'left')
+    return (
+      <pattern id={id} x="0" y="0" width="6" height="6" patternUnits="userSpaceOnUse">
+        <rect width="6" height="6" fill={baseColor} />
+        {/* Переплетение нитей */}
+        <circle cx="1" cy="1" r="0.4" fill={lighterColor} opacity="0.3" />
+        <circle cx="4" cy="4" r="0.4" fill={lighterColor} opacity="0.3" />
+        <circle cx="3" cy="2" r="0.3" fill={darkerColor} opacity="0.2" />
+        <circle cx="2" cy="5" r="0.3" fill={darkerColor} opacity="0.2" />
+        {/* Текстура ткани */}
+        <line x1="0" y1="3" x2="6" y2="3" stroke={darkerColor} strokeWidth="0.2" opacity="0.15" />
+        <line x1="3" y1="0" x2="3" y2="6" stroke={darkerColor} strokeWidth="0.2" opacity="0.15" />
+      </pattern>
+    )
+  }
+
+  // Создать текстуру металла
+  const createMetalTexture = (id: string, baseColor: string) => {
+    return (
+      <pattern id={id} x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse">
+        <rect width="10" height="10" fill={baseColor} />
+        <line x1="0" y1="3" x2="10" y2="3" stroke="rgba(255,255,255,0.3)" strokeWidth="0.4" />
+        <line x1="0" y1="7" x2="10" y2="7" stroke="rgba(0,0,0,0.3)" strokeWidth="0.4" />
+        <rect x="0" y="0" width="10" height="10" fill="url(#metalGradient)" opacity="0.2" />
+      </pattern>
+    )
+  }
+
+  // Рисовать красивую модель мебели с текстурами и деталями
   const renderFurniture = (x: number, y: number, furniture: any, width: number, height: number) => {
     const isoOrigin = toIso(x, y, 0)
     const furnitureColor = furniture.color
@@ -163,27 +299,48 @@ export function Enhanced3DGrid() {
     let hasLegs = false
     let hasDrawers = false
     let hasCushion = false
+    let textureType: 'wood' | 'fabric' | 'metal' = 'wood'
     
     if (furniture.category === 'sofa') {
       furnitureDepth = TILE_DEPTH * 3.5
       hasCushion = true
+      textureType = 'fabric'
     } else if (furniture.category === 'table') {
       furnitureDepth = TILE_DEPTH * 3
       hasLegs = true
+      textureType = 'wood'
     } else if (furniture.category === 'bed') {
       furnitureDepth = TILE_DEPTH * 2.5
       hasCushion = true
+      textureType = 'fabric'
     } else if (furniture.category === 'storage') {
       furnitureDepth = TILE_DEPTH * 6
       hasDrawers = true
+      textureType = 'wood'
     } else if (furniture.category === 'rug') {
       furnitureDepth = TILE_DEPTH * 0.3
+      textureType = 'fabric'
+    } else {
+      // По умолчанию дерево
+      textureType = 'wood'
     }
+    
+    // ID для текстур
+    const textureId = `texture-${furniture.id}-${x}-${y}`
+    const textureIdLeft = `${textureId}-left`
+    const textureIdRight = `${textureId}-right`
+    const textureIdTop = `${textureId}-top`
+    
+    // Цвета для текстур
+    const leftColor = getLightingColor(furnitureColor, 'left')
+    const rightColor = getLightingColor(furnitureColor, 'right')
+    const topColor = getLightingColor(furnitureColor, 'top')
     
     return (
       <g>
-        {/* Мягкая тень с градиентом */}
+        {/* Определения градиентов */}
         <defs>
+          {/* Тень */}
           <radialGradient id={`shadow-${x}-${y}`}>
             <stop offset="0%" stopColor="rgba(0,0,0,0.4)" />
             <stop offset="70%" stopColor="rgba(0,0,0,0.2)" />
@@ -191,6 +348,7 @@ export function Enhanced3DGrid() {
           </radialGradient>
         </defs>
         
+        {/* Мягкая тень */}
         <ellipse
           cx={isoOrigin.x}
           cy={isoOrigin.y + furnitureHeight + furnitureDepth + 5}
@@ -226,16 +384,16 @@ export function Enhanced3DGrid() {
           </>
         )}
         
-        {/* Левая грань с улучшенными деталями */}
+        {/* Левая грань */}
         <path
           d={`
-            M ${isoOrigin.x - furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2}
-            L ${isoOrigin.x} ${isoOrigin.y + furnitureHeight}
+            M ${isoOrigin.x - furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2 + furnitureDepth}
             L ${isoOrigin.x} ${isoOrigin.y + furnitureHeight + furnitureDepth}
-            L ${isoOrigin.x - furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2 + furnitureDepth}
+            L ${isoOrigin.x} ${isoOrigin.y + furnitureHeight}
+            L ${isoOrigin.x - furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2}
             Z
           `}
-          fill={getLightingColor(furnitureColor, 'left')}
+          fill={leftColor}
           stroke="rgba(0,0,0,0.5)"
           strokeWidth="1"
         />
@@ -282,16 +440,16 @@ export function Enhanced3DGrid() {
           </>
         )}
         
-        {/* Правая грань с улучшенными деталями */}
+        {/* Правая грань */}
         <path
           d={`
-            M ${isoOrigin.x} ${isoOrigin.y + furnitureHeight}
-            L ${isoOrigin.x + furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2}
+            M ${isoOrigin.x} ${isoOrigin.y + furnitureHeight + furnitureDepth}
             L ${isoOrigin.x + furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2 + furnitureDepth}
-            L ${isoOrigin.x} ${isoOrigin.y + furnitureHeight + furnitureDepth}
+            L ${isoOrigin.x + furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2}
+            L ${isoOrigin.x} ${isoOrigin.y + furnitureHeight}
             Z
           `}
-          fill={getLightingColor(furnitureColor, 'right')}
+          fill={rightColor}
           stroke="rgba(0,0,0,0.5)"
           strokeWidth="1"
         />
@@ -336,16 +494,16 @@ export function Enhanced3DGrid() {
           </>
         )}
         
-        {/* Верхняя грань с улучшенной текстурой */}
+        {/* Верхняя грань */}
         <path
           d={`
-            M ${isoOrigin.x} ${isoOrigin.y}
+            M ${isoOrigin.x} ${isoOrigin.y + furnitureHeight}
             L ${isoOrigin.x + furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2}
-            L ${isoOrigin.x} ${isoOrigin.y + furnitureHeight}
+            L ${isoOrigin.x} ${isoOrigin.y}
             L ${isoOrigin.x - furnitureWidth / 2} ${isoOrigin.y + furnitureHeight / 2}
             Z
           `}
-          fill={getLightingColor(furnitureColor, 'top')}
+          fill={topColor}
           stroke="rgba(0,0,0,0.5)"
           strokeWidth="1"
         />
@@ -360,9 +518,23 @@ export function Enhanced3DGrid() {
             Z
           `}
           fill="none"
-          stroke="rgba(0,0,0,0.15)"
-          strokeWidth="0.5"
+          stroke="rgba(0,0,0,0.2)"
+          strokeWidth="1"
         />
+        
+        {/* Дополнительные детали текстуры на верхней грани */}
+        {textureType === 'wood' && (
+          <>
+            <line 
+              x1={isoOrigin.x - furnitureWidth / 4} 
+              y1={isoOrigin.y + furnitureHeight / 2 - furnitureHeight / 8}
+              x2={isoOrigin.x + furnitureWidth / 4}
+              y2={isoOrigin.y + furnitureHeight / 2 + furnitureHeight / 8}
+              stroke="rgba(0,0,0,0.1)"
+              strokeWidth="0.5"
+            />
+          </>
+        )}
         
         {/* Блики и отражения */}
         {timeOfDay === 'day' && (
@@ -388,16 +560,16 @@ export function Enhanced3DGrid() {
           </>
         )}
         
-        {/* Иконка с фоном */}
+        {/* Иконка с фоном на верхней грани */}
         <g>
           {/* Круглый фон для иконки */}
           <circle
             cx={isoOrigin.x}
             cy={isoOrigin.y + furnitureHeight / 2}
-            r={Math.min(furnitureWidth, furnitureHeight) / 3}
-            fill="rgba(255,255,255,0.15)"
-            stroke="rgba(0,0,0,0.2)"
-            strokeWidth="1"
+            r={Math.min(furnitureWidth, furnitureHeight) / 3.5}
+            fill="rgba(255,255,255,0.2)"
+            stroke="rgba(0,0,0,0.3)"
+            strokeWidth="1.5"
           />
           
           {/* Иконка */}
@@ -406,36 +578,17 @@ export function Enhanced3DGrid() {
             y={isoOrigin.y + furnitureHeight / 2}
             textAnchor="middle"
             dominantBaseline="middle"
-            fontSize={Math.min(furnitureWidth, furnitureHeight) / 2.2}
+            fontSize={Math.min(furnitureWidth, furnitureHeight) / 2.5}
             style={{ 
               userSelect: 'none',
               filter: timeOfDay === 'day' 
-                ? 'drop-shadow(0 3px 6px rgba(0,0,0,0.5))' 
-                : 'drop-shadow(0 3px 6px rgba(0,0,0,0.9))'
+                ? 'drop-shadow(0 2px 4px rgba(0,0,0,0.6))' 
+                : 'drop-shadow(0 2px 4px rgba(0,0,0,0.9))'
             }}
           >
             {furniture.icon}
           </text>
         </g>
-        
-        {/* Название мебели (опционально, для крупных объектов) */}
-        {(furnitureWidth > 60 || furnitureHeight > 60) && (
-          <text
-            x={isoOrigin.x}
-            y={isoOrigin.y + furnitureHeight / 2 + Math.min(furnitureWidth, furnitureHeight) / 2.5}
-            textAnchor="middle"
-            dominantBaseline="middle"
-            fontSize="8"
-            fill="rgba(0,0,0,0.6)"
-            style={{ 
-              userSelect: 'none',
-              fontWeight: 600,
-              filter: 'drop-shadow(0 1px 2px rgba(255,255,255,0.5))'
-            }}
-          >
-            {furniture.name}
-          </text>
-        )}
       </g>
     )
   }
@@ -566,37 +719,89 @@ export function Enhanced3DGrid() {
         )}
         
         {/* Элемент на стене (дверь, окно и т.д.) */}
-        {wallItemData && (
-          <g opacity={isFront ? 0.4 : 1}>
-            {/* Фон для элемента с рамкой */}
-            <rect
-              x={iso.x - 18}
-              y={wallBase - WALL_HEIGHT / 2 - 18}
-              width="36"
-              height="36"
-              fill="rgba(255,255,255,0.08)"
-              stroke={`rgba(0,0,0,${0.3 * strokeOpacity})`}
-              strokeWidth="1"
-              rx="4"
-            />
-            {/* Иконка элемента */}
-            <text
-              x={iso.x}
-              y={wallBase - WALL_HEIGHT / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              fontSize="28"
-              style={{ 
-                userSelect: 'none',
-                filter: timeOfDay === 'day' 
-                  ? 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))' 
-                  : 'drop-shadow(0 2px 4px rgba(0,0,0,0.9))'
-              }}
-            >
-              {wallItemData.icon}
-            </text>
-          </g>
-        )}
+        {wallItemData && (() => {
+          const wallSide = getWallSide(x, y)
+          
+          // Определяем трансформацию в зависимости от стороны стены
+          let transform = ''
+          let itemWidth = 40
+          let itemHeight = 80
+          
+          switch (wallSide) {
+            case 'left':
+              // Левая стена - элемент наклонен влево
+              transform = `skewY(-26.5deg) scaleX(0.85)`
+              itemWidth = 35
+              break
+            case 'right':
+              // Правая стена - элемент наклонен вправо
+              transform = `skewY(26.5deg) scaleX(0.85)`
+              itemWidth = 35
+              break
+            case 'top':
+              // Верхняя стена - элемент виден прямо (дальняя стена)
+              transform = `scaleX(0.7) scaleY(0.9)`
+              itemWidth = 30
+              itemHeight = 70
+              break
+            case 'bottom':
+              // Нижняя стена - элемент виден прямо (ближняя стена)
+              transform = `scaleX(0.7) scaleY(0.9)`
+              itemWidth = 30
+              itemHeight = 70
+              break
+            default:
+              transform = ''
+          }
+          
+          return (
+            <g opacity={isFront ? 0.4 : 1}>
+              {/* Фон для элемента с перспективой */}
+              <g transform={`translate(${iso.x}, ${wallBase - WALL_HEIGHT / 2})`}>
+                <rect
+                  x={-itemWidth / 2 - 2}
+                  y={-itemHeight / 2 - 4}
+                  width={itemWidth + 4}
+                  height={itemHeight + 8}
+                  fill="rgba(255,255,255,0.1)"
+                  stroke={`rgba(0,0,0,${0.4 * strokeOpacity})`}
+                  strokeWidth="2"
+                  rx="4"
+                  transform={transform}
+                />
+                
+                {/* SVG элемент через foreignObject с перспективой */}
+                <foreignObject
+                  x={-itemWidth / 2}
+                  y={-itemHeight / 2}
+                  width={itemWidth}
+                  height={itemHeight}
+                  transform={transform}
+                  style={{
+                    filter: timeOfDay === 'day' 
+                      ? 'drop-shadow(0 3px 6px rgba(0,0,0,0.5))' 
+                      : 'drop-shadow(0 3px 6px rgba(0,0,0,0.9))'
+                  }}
+                >
+                  <div style={{ 
+                    width: '100%', 
+                    height: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}>
+                    <WallItemRenderer 
+                      itemId={wallItemData.id}
+                      width={itemWidth}
+                      height={itemHeight}
+                      color={wallItemData.color}
+                    />
+                  </div>
+                </foreignObject>
+              </g>
+            </g>
+          )
+        })()}
       </g>
     )
   }
@@ -644,12 +849,72 @@ export function Enhanced3DGrid() {
         </Button>
       </div>
 
+      {/* Панель вращения */}
+      <div style={{
+        position: 'absolute',
+        bottom: '1rem',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 10,
+        display: 'flex',
+        gap: '0.5rem',
+        alignItems: 'center',
+        background: 'var(--card)',
+        padding: '0.5rem',
+        borderRadius: '0.5rem',
+        border: '1px solid var(--border)',
+        boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
+      }}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleRotateLeft}
+          title="Повернуть влево (90°)"
+        >
+          <RotateCcw style={{ width: '1.25rem', height: '1.25rem' }} />
+        </Button>
+        <div style={{
+          padding: '0.5rem 1rem',
+          background: 'var(--primary)',
+          color: 'var(--primary-foreground)',
+          borderRadius: '0.375rem',
+          fontSize: '0.875rem',
+          fontWeight: 700,
+          minWidth: '70px',
+          textAlign: 'center',
+          boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
+        }}>
+          {rotation}°
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleRotateRight}
+          title="Повернуть вправо (90°)"
+        >
+          <RotateCw style={{ width: '1.25rem', height: '1.25rem' }} />
+        </Button>
+        <div style={{
+          marginLeft: '0.5rem',
+          fontSize: '0.75rem',
+          color: 'var(--muted-foreground)',
+          whiteSpace: 'nowrap'
+        }}>
+          Перетащите для вращения
+        </div>
+      </div>
+
       <svg 
         width={canvasWidth} 
         height={canvasHeight}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
         style={{ 
           borderRadius: '0.5rem',
-          display: 'block'
+          display: 'block',
+          cursor: isDragging ? 'grabbing' : 'grab'
         }}
       >
         <defs>
@@ -687,7 +952,6 @@ export function Enhanced3DGrid() {
         {Array.from({ length: 20 }, (_, y) => 19 - y).map(y =>
           Array.from({ length: 20 }, (_, x) => x).map(x => {
             const cell = roomData.grid[y][x]
-            const wallCell = roomData.wallGrid[y][x]
             const iso = toIso(x, y, 0)
             const color = getCellColor(cell)
             const wallColor = getWallColor()
@@ -698,7 +962,7 @@ export function Enhanced3DGrid() {
             const elements = []
             
             // 1. Сначала рисуем пол (самый нижний слой)
-            if (cell.type !== 'empty') {
+            if (cell.type === 'floor' || cell.type === 'carpet') {
               elements.push(
                 <g key={`floor-${x}-${y}`}>
                   <path
@@ -729,7 +993,7 @@ export function Enhanced3DGrid() {
             }
             
             // 2. Затем рисуем стены (средний слой)
-            if (wallCell.hasWall) {
+            if (cell.type === 'wall') {
               const isWallFront = isFrontWall(x, y)
               elements.push(
                 <g key={`wall-${x}-${y}`}>

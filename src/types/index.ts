@@ -1,18 +1,10 @@
-// Базовые типы для сетки пола и мебели
+// Базовые типы для сетки
 export interface GridCell {
   x: number
   y: number
-  type: 'empty' | 'floor' | 'carpet'
+  type: 'empty' | 'wall' | 'floor' | 'carpet'
   material?: string
   floorType?: 'wood' | 'tile' | 'laminate' | 'carpet'
-}
-
-// Отдельная сетка для стен (независимая от пола)
-export interface WallCell {
-  x: number
-  y: number
-  hasWall: boolean
-  wallpaperId?: string
 }
 
 // Типы объектов
@@ -80,8 +72,7 @@ export interface WallSegment {
 
 // Данные комнаты
 export interface RoomData {
-  grid: GridCell[][] // Сетка пола и мебели (20x20)
-  wallGrid: WallCell[][] // Независимая сетка стен (20x20)
+  grid: GridCell[][]
   objects: PlacedObject[]
   walls: WallSegment[]
   wallItems: PlacedObject[]

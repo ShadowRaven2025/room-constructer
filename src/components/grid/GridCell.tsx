@@ -47,6 +47,7 @@ export function GridCell({
   
   const getCellBackground = () => {
     if (furniture) return furniture.color
+    if (cell.type === 'wall') return '#64748b'
     if (cell.type === 'empty') return 'transparent'
     return 'transparent'
   }

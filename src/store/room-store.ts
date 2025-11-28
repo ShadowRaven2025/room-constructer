@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { RoomData, PlacedObject, GridCell, WallCell, WallSegment } from '@/types'
+import { RoomData, PlacedObject, GridCell, WallSegment } from '@/types'
 
 interface RoomStore {
   // Состояние
@@ -17,7 +17,6 @@ interface RoomStore {
   setSelectedFloorType: (type: 'wood' | 'tile' | 'laminate' | 'carpet') => void
   setSelectedFurnitureId: (id: string | null) => void
   updateGrid: (x: number, y: number, cell: Partial<GridCell>) => void
-  updateWallGrid: (x: number, y: number, cell: Partial<WallCell>) => void
   addObject: (object: PlacedObject) => void
   removeObject: (id: string) => void
   updateObject: (id: string, updates: Partial<PlacedObject>) => void
@@ -39,13 +38,6 @@ const initialRoomData: RoomData = {
       x,
       y,
       type: 'empty'
-    }))
-  ),
-  wallGrid: Array.from({ length: 20 }, (_, y) =>
-    Array.from({ length: 20 }, (_, x) => ({
-      x,
-      y,
-      hasWall: false
     }))
   ),
   objects: [],
@@ -90,19 +82,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       roomData: {
         ...state.roomData,
         grid: newGrid
-      }
-    }
-  }),
-
-  updateWallGrid: (x, y, updates) => set((state) => {
-    const newWallGrid = [...state.roomData.wallGrid]
-    newWallGrid[y] = [...newWallGrid[y]]
-    newWallGrid[y][x] = { ...newWallGrid[y][x], ...updates }
-    
-    return {
-      roomData: {
-        ...state.roomData,
-        wallGrid: newWallGrid
       }
     }
   }),
@@ -158,21 +137,15 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     }
   })),
 
-  setWallpaper: (wallpaperId) => set((state) => {
-    const newWallGrid = state.roomData.wallGrid.map(row =>
-      row.map(cell => ({
-        ...cell,
-        wallpaperId: cell.hasWall ? wallpaperId : cell.wallpaperId
-      }))
-    )
-    
-    return {
-      roomData: {
-        ...state.roomData,
-        wallGrid: newWallGrid
+  setWallpaper: (wallpaperId) => set((state) => ({
+    roomData: {
+      ...state.roomData,
+      materials: {
+        ...state.roomData.materials,
+        walls: wallpaperId
       }
     }
-  }),
+  })),
 
   setMaterial: (surface, materialId) => set((state) => ({
     roomData: {
@@ -209,20 +182,11 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       }))
     )
 
-    const newWallGrid: WallCell[][] = Array.from({ length: 20 }, (_, y) =>
-      Array.from({ length: 20 }, (_, x) => ({
-        x,
-        y,
-        hasWall: false
-      }))
-    )
-
     if (shape === 'custom') {
       return {
         roomData: {
           ...state.roomData,
           grid: newGrid,
-          wallGrid: newWallGrid,
           objects: [],
           wallItems: []
         },
@@ -233,23 +197,23 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     const startX = Math.floor((20 - width) / 2)
     const startY = Math.floor((20 - height) / 2)
 
-    // Функция для добавления стен по периметру (в отдельную сетку)
+    // Функция для добавления стен по периметру
     const addPerimeterWalls = (minX: number, minY: number, maxX: number, maxY: number) => {
       if (!addWalls) return
       
       // Верхняя и нижняя стены
       for (let x = minX; x < maxX; x++) {
         if (x >= 0 && x < 20) {
-          if (minY >= 0 && minY < 20) newWallGrid[minY][x].hasWall = true
-          if (maxY - 1 >= 0 && maxY - 1 < 20) newWallGrid[maxY - 1][x].hasWall = true
+          if (minY >= 0 && minY < 20) newGrid[minY][x].type = 'wall'
+          if (maxY - 1 >= 0 && maxY - 1 < 20) newGrid[maxY - 1][x].type = 'wall'
         }
       }
       
       // Левая и правая стены
       for (let y = minY; y < maxY; y++) {
         if (y >= 0 && y < 20) {
-          if (minX >= 0 && minX < 20) newWallGrid[y][minX].hasWall = true
-          if (maxX - 1 >= 0 && maxX - 1 < 20) newWallGrid[y][maxX - 1].hasWall = true
+          if (minX >= 0 && minX < 20) newGrid[y][minX].type = 'wall'
+          if (maxX - 1 >= 0 && maxX - 1 < 20) newGrid[y][maxX - 1].type = 'wall'
         }
       }
     }
@@ -307,9 +271,9 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         // Внешний периметр вертикальной части
         for (let y = startY; y < startY + height; y++) {
           if (y >= 0 && y < 20) {
-            if (startX >= 0 && startX < 20) newWallGrid[y][startX].hasWall = true // Левая стена
+            if (startX >= 0 && startX < 20) newGrid[y][startX].type = 'wall' // Левая стена
             if (y < startY + shortSide && startX + shortSide - 1 >= 0 && startX + shortSide - 1 < 20) {
-              newWallGrid[y][startX + shortSide - 1].hasWall = true // Правая стена вертикальной части
+              newGrid[y][startX + shortSide - 1].type = 'wall' // Правая стена вертикальной части
             }
           }
         }
@@ -317,7 +281,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         // Верхняя стена
         for (let x = startX; x < startX + shortSide; x++) {
           if (x >= 0 && x < 20 && startY >= 0 && startY < 20) {
-            newWallGrid[startY][x].hasWall = true
+            newGrid[startY][x].type = 'wall'
           }
         }
         
@@ -325,7 +289,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         for (let x = startX + shortSide; x < startX + width; x++) {
           if (x >= 0 && x < 20) {
             if (startY + shortSide >= 0 && startY + shortSide < 20) {
-              newWallGrid[startY + shortSide][x].hasWall = true // Верхняя стена горизонтальной части
+              newGrid[startY + shortSide][x].type = 'wall' // Верхняя стена горизонтальной части
             }
           }
         }
@@ -333,14 +297,14 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         // Нижняя стена
         for (let x = startX; x < startX + width; x++) {
           if (x >= 0 && x < 20 && startY + height - 1 >= 0 && startY + height - 1 < 20) {
-            newWallGrid[startY + height - 1][x].hasWall = true
+            newGrid[startY + height - 1][x].type = 'wall'
           }
         }
         
         // Правая стена
         for (let y = startY + shortSide; y < startY + height; y++) {
           if (y >= 0 && y < 20 && startX + width - 1 >= 0 && startX + width - 1 < 20) {
-            newWallGrid[y][startX + width - 1].hasWall = true
+            newGrid[y][startX + width - 1].type = 'wall'
           }
         }
       }
@@ -350,7 +314,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       roomData: {
         ...state.roomData,
         grid: newGrid,
-        wallGrid: newWallGrid,
         objects: [],
         wallItems: []
       },

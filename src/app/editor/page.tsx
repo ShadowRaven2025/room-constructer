@@ -35,7 +35,6 @@ export default function EditorPage() {
     setSelectedTool, 
     roomData, 
     updateGrid,
-    updateWallGrid,
     setView,
     resetRoom,
     createRoom,
@@ -110,11 +109,10 @@ export default function EditorPage() {
     }
     
     const currentCell = roomData.grid[y][x]
-    const currentWallCell = roomData.wallGrid[y][x]
     
     if (selectedTool === 'wall') {
-      updateWallGrid(x, y, { 
-        hasWall: true
+      updateGrid(x, y, { 
+        type: 'wall'
       })
       setLastDrawnCell({x, y})
     } else if (selectedTool === 'floor') {
@@ -140,14 +138,9 @@ export default function EditorPage() {
         removeObject(objectToRemove.id)
         setLastDrawnCell({x, y})
       } else {
-        // Удаление пола/ковра
-        if (currentCell.type === 'floor' || currentCell.type === 'carpet') {
+        const currentCell = roomData.grid[y][x]
+        if (currentCell.type === 'floor' || currentCell.type === 'carpet' || currentCell.type === 'wall') {
           updateGrid(x, y, { type: 'empty', floorType: undefined })
-          setLastDrawnCell({x, y})
-        }
-        // Удаление стены (из отдельной сетки)
-        if (currentWallCell.hasWall) {
-          updateWallGrid(x, y, { hasWall: false })
           setLastDrawnCell({x, y})
         }
       }
@@ -156,9 +149,9 @@ export default function EditorPage() {
 
   const handleCellClick = (x: number, y: number) => {
     if (isWallEditMode) {
-      const currentWallCell = roomData.wallGrid[y][x]
+      const currentCell = roomData.grid[y][x]
       
-      if (!currentWallCell.hasWall) {
+      if (currentCell.type !== 'wall') {
         setShowError({x, y})
         setTimeout(() => setShowError(null), 1000)
         return
